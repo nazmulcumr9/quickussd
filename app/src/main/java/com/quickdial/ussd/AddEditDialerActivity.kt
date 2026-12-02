@@ -17,6 +17,7 @@ import com.quickdial.ussd.model.DialerType
 import com.quickdial.ussd.model.ExtractDirection
 import com.quickdial.ussd.model.ReplyStep
 import com.quickdial.ussd.model.StepMode
+import com.quickdial.ussd.util.UssdDialHelper
 import com.quickdial.ussd.util.WordExtractor
 
 class AddEditDialerActivity : AppCompatActivity() {
@@ -37,6 +38,10 @@ class AddEditDialerActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         repository = DialerRepository(this)
+
+        val (sim1Label, sim2Label) = UssdDialHelper.getSimCarrierLabels(this)
+        binding.rbSim1.text = sim1Label
+        binding.rbSim2.text = sim2Label
 
         val dialerId = intent.getStringExtra(EXTRA_DIALER_ID)
         if (dialerId != null) {
@@ -83,6 +88,13 @@ class AddEditDialerActivity : AppCompatActivity() {
         binding.tvScreenTitle.text = "Edit Dialer"
         binding.etName.setText(profile.name)
         binding.etCode.setText(profile.code)
+
+        when (profile.simSlot) {
+            1 -> binding.rbSim1.isChecked = true
+            2 -> binding.rbSim2.isChecked = true
+            else -> binding.rbSimDefault.isChecked = true
+        }
+        binding.switchIncludeAutoAll.isChecked = profile.includeInAutoAll
 
         if (profile.type == DialerType.MULTI_STEP) {
             binding.rbMultiStep.isChecked = true
@@ -148,6 +160,12 @@ class AddEditDialerActivity : AppCompatActivity() {
             return
         }
 
+        val simSlot = when {
+            binding.rbSim1.isChecked -> 1
+            binding.rbSim2.isChecked -> 2
+            else -> 0
+        }
+
         val type = if (binding.rbMultiStep.isChecked) DialerType.MULTI_STEP else DialerType.DIRECT
         val steps = mutableListOf<ReplyStep>()
 
@@ -168,6 +186,8 @@ class AddEditDialerActivity : AppCompatActivity() {
         val profile = editingProfile ?: DialerProfile()
         profile.name = name
         profile.code = code
+        profile.simSlot = simSlot
+        profile.includeInAutoAll = binding.switchIncludeAutoAll.isChecked
         profile.type = type
         profile.steps = steps
         profile.useExtractor = binding.switchExtractor.isChecked

@@ -16,7 +16,7 @@
         android:orientation="vertical"
         android:padding="14dp">
 
-        <!-- Top Row: Serial + Name + Type + Check Button -->
+        <!-- Top Row: Serial + Name + Badges + Check Button -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -64,7 +64,7 @@
                         android:id="@+id/tvCode"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
+                        android:layout_marginEnd="6dp"
                         android:fontFamily="monospace"
                         android:text="*247#"
                         android:textColor="@color/accent_sky"
@@ -75,6 +75,7 @@
                         android:id="@+id/tvTypeBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
                         android:background="@drawable/bg_pill_amber"
                         android:paddingHorizontal="7dp"
                         android:paddingVertical="1dp"
@@ -82,6 +83,19 @@
                         android:textColor="@color/accent_amber"
                         android:textSize="10sp"
                         android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvSimBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_sky"
+                        android:paddingHorizontal="6dp"
+                        android:paddingVertical="1dp"
+                        android:text="SIM 1"
+                        android:textColor="@color/accent_sky"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -121,7 +135,8 @@
                 android:layout_height="wrap_content"
                 android:text="Not checked yet"
                 android:textColor="@color/text_primary"
-                android:textSize="14sp" />
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"

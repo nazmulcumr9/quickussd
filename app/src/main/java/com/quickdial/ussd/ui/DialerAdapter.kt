@@ -52,6 +52,13 @@ class DialerAdapter(
             holder.binding.tvTypeBadge.setTextColor(ContextCompat.getColor(ctx, R.color.accent_emerald))
         }
 
+        if (item.simSlot in 1..2) {
+            holder.binding.tvSimBadge.visibility = View.VISIBLE
+            holder.binding.tvSimBadge.text = "SIM ${item.simSlot}"
+        } else {
+            holder.binding.tvSimBadge.visibility = View.GONE
+        }
+
         holder.binding.tvLastMessage.text =
             item.lastMessage.ifBlank { "Tap Check to dial & save response" }
         holder.binding.tvTimestamp.text = if (item.lastCheckedAt.isBlank()) {

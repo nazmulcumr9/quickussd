@@ -23,7 +23,66 @@ object DialerSessionManager {
     @Volatile
     var userDismissedCurtainManually: Boolean = false
 
-    fun startSession(profile: DialerProfile) {
+    // Queue state for one-click "Check All"
+    private val queue: MutableList<DialerProfile> = mutableListOf()
+
+    @Volatile
+    var isQueueMode: Boolean = false
+
+    @Volatile
+    var queueTotal: Int = 1
+
+    @Volatile
+    var queueCurrentNumber: Int = 1
+
+    @Volatile
+    var lastGrabbedSummary: String = ""
+
+    @Synchronized
+    fun startSingleSession(profile: DialerProfile) {
+        queue.clear()
+        isQueueMode = false
+        queueTotal = 1
+        queueCurrentNumber = 1
+        lastGrabbedSummary = ""
+        prepareProfile(profile)
+    }
+
+    @Synchronized
+    fun startQueue(profiles: List<DialerProfile>): DialerProfile? {
+        queue.clear()
+        if (profiles.isEmpty()) return null
+        isQueueMode = profiles.size > 1
+        queueTotal = profiles.size
+        queueCurrentNumber = 1
+        lastGrabbedSummary = ""
+        val first = profiles[0]
+        if (profiles.size > 1) {
+            queue.addAll(profiles.subList(1, profiles.size))
+        }
+        prepareProfile(first)
+        return first
+    }
+
+    @Synchronized
+    fun advanceQueue(): DialerProfile? {
+        if (queue.isEmpty()) {
+            clearAll()
+            return null
+        }
+        val next = queue.removeAt(0)
+        queueCurrentNumber += 1
+        prepareProfile(next)
+        return next
+    }
+
+    @Synchronized
+    fun hasMoreInQueue(): Boolean = queue.isNotEmpty()
+
+    @Synchronized
+    fun peekNextName(): String? = queue.firstOrNull()?.name
+
+    private fun prepareProfile(profile: DialerProfile) {
         activeProfile = profile
         currentStepIndex = 0
         isWaitingForManualInput = false
@@ -32,7 +91,12 @@ object DialerSessionManager {
         lastHandledText = ""
     }
 
-    fun clearSession() {
+    @Synchronized
+    fun clearAll() {
+        queue.clear()
+        isQueueMode = false
+        queueTotal = 1
+        queueCurrentNumber = 1
         activeProfile = null
         currentStepIndex = 0
         isWaitingForManualInput = false
@@ -42,8 +106,8 @@ object DialerSessionManager {
 
     fun isSessionActive(): Boolean {
         if (activeProfile == null) return false
-        if (System.currentTimeMillis() - sessionStartedAt > 40_000L) {
-            clearSession()
+        if (!isWaitingForManualInput && System.currentTimeMillis() - sessionStartedAt > 45_000L) {
+            clearAll()
             return false
         }
         return true

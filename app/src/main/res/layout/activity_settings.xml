@@ -31,6 +31,66 @@
             app:backgroundTint="@color/accent_emerald"
             app:cornerRadius="12dp" />
 
+        <!-- App Entry PIN Lock -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_result_box"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Balance Screen Security (App PIN)"
+                android:textColor="@color/accent_rose"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switchAppLock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Require PIN to open balance screen"
+                android:textColor="@color/text_primary" />
+
+            <LinearLayout
+                android:id="@+id/layoutAppLockFields"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:hint="App Entry PIN (4–6 digits)"
+                    app:endIconMode="password_toggle">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etAppLockPin"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="numberPassword"
+                        android:maxLength="6"
+                        android:textColor="@color/text_primary" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchBiometric"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:checked="true"
+                    android:text="Also allow Fingerprint unlock"
+                    android:textColor="@color/text_secondary" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- Display & Hiding Options -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -54,7 +114,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:checked="true"
-                android:text="Hide USSD dialing &amp; loading screen"
+                android:text="Cover USSD popup with floating HUD"
                 android:textColor="@color/text_primary" />
 
             <com.google.android.material.switchmaterial.SwitchMaterial
@@ -128,7 +188,7 @@
                 android:text="Allow Display Over Other Apps" />
         </LinearLayout>
 
-        <!-- Saved PIN & Delay -->
+        <!-- Saved PIN & Timing -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -140,7 +200,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Automation &amp; Pre-Saved PIN"
+                android:text="USSD Automation &amp; Pre-Saved PIN"
                 android:textColor="@color/accent_amber"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -150,7 +210,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:hint="Pre-Saved PIN (Encrypted on device)"
+                android:hint="Pre-Saved USSD/MFS PIN (Encrypted)"
                 app:endIconMode="password_toggle">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -166,7 +226,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:hint="Reply Delay in ms (Default: 700)">
+                android:hint="Reply Step Delay in ms (Default: 700)">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/etDelayMs"
@@ -174,6 +234,22 @@
                     android:layout_height="wrap_content"
                     android:inputType="number"
                     android:text="700"
+                    android:textColor="@color/text_primary" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="Check All Gap Between Dialers in ms (Default: 1800)">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etQueueGapMs"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:text="1800"
                     android:textColor="@color/text_primary" />
             </com.google.android.material.textfield.TextInputLayout>
 

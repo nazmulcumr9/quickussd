@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -24,27 +23,36 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.quickdial.ussd.data.DialerRepository
 import com.quickdial.ussd.databinding.ActivityMainBinding
 import com.quickdial.ussd.model.DialerProfile
+import com.quickdial.ussd.service.AppLockManager
 import com.quickdial.ussd.service.DialerSessionManager
 import com.quickdial.ussd.service.UssdAccessibilityService
 import com.quickdial.ussd.ui.DialerAdapter
+import com.quickdial.ussd.util.UssdDialHelper
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var repository: DialerRepository
     private lateinit var adapter: DialerAdapter
-    private var pendingDialProfile: DialerProfile? = null
+    private var pendingSingleProfile: DialerProfile? = null
+    private var pendingQueueProfiles: List<DialerProfile>? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val callPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            pendingDialProfile?.let { executeDial(it) }
+    private val permissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val callGranted = results[Manifest.permission.CALL_PHONE] == true ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) ==
+                PackageManager.PERMISSION_GRANTED
+
+        if (callGranted) {
+            pendingSingleProfile?.let { executeSingleDial(it) }
+            pendingQueueProfiles?.let { executeQueueDial(it) }
         } else {
             Toast.makeText(this, "Phone call permission is required to dial USSD", Toast.LENGTH_SHORT).show()
         }
-        pendingDialProfile = null
+        pendingSingleProfile = null
+        pendingQueueProfiles = null
     }
 
     private val resultReceiver = object : BroadcastReceiver() {
@@ -63,7 +71,7 @@ class MainActivity : AppCompatActivity() {
         adapter = DialerAdapter(
             items = emptyList(),
             hideDialerCodes = repository.isHideDialerCodesEnabled(),
-            onCheckClick = { profile -> triggerDial(profile) },
+            onCheckClick = { profile -> triggerSingleDial(profile) },
             onEditClick = { profile ->
                 val intent = Intent(this, AddEditDialerActivity::class.java)
                 intent.putExtra(AddEditDialerActivity.EXTRA_DIALER_ID, profile.id)
@@ -83,6 +91,10 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
 
+        binding.btnCheckAll.setOnClickListener {
+            triggerCheckAll()
+        }
+
         binding.tvServiceStatus.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -90,6 +102,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+
+        // Guard balance screen with PIN lock if enabled
+        if (AppLockManager.isLockRequired(this)) {
+            binding.mainContentRoot.visibility = View.INVISIBLE
+            binding.fabAdd.visibility = View.INVISIBLE
+            startActivity(Intent(this, PinLockActivity::class.java))
+            return
+        }
+
+        binding.mainContentRoot.visibility = View.VISIBLE
+        binding.fabAdd.visibility = View.VISIBLE
+
         refreshList()
         updateServiceBadge()
         val filter = IntentFilter(DialerSessionManager.ACTION_RESULT_UPDATED)
@@ -117,6 +141,8 @@ class MainActivity : AppCompatActivity() {
         binding.tvDialerCount.text = countText
         binding.emptyState.visibility = if (dialers.isEmpty()) View.VISIBLE else View.GONE
         binding.rvDialers.visibility = if (dialers.isEmpty()) View.GONE else View.VISIBLE
+        binding.btnCheckAll.isEnabled = dialers.any { it.includeInAutoAll }
+        binding.btnCheckAll.alpha = if (binding.btnCheckAll.isEnabled) 1f else 0.45f
     }
 
     private fun updateServiceBadge() {
@@ -126,67 +152,113 @@ class MainActivity : AppCompatActivity() {
             binding.tvServiceStatus.setBackgroundResource(R.drawable.bg_pill_emerald)
             binding.tvServiceStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
         } else {
-            binding.tvServiceStatus.text = "Engine OFF • Tap to Enable"
+            binding.tvServiceStatus.text = "Engine OFF"
             binding.tvServiceStatus.setBackgroundResource(R.drawable.bg_pill_rose)
             binding.tvServiceStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
         }
     }
 
-    private fun triggerDial(profile: DialerProfile) {
+    private fun triggerSingleDial(profile: DialerProfile) {
         if (!isAccessibilityServiceEnabled()) {
             AlertDialog.Builder(this)
                 .setTitle("Enable USSD Engine")
-                .setMessage("To hide the USSD loading screen, read responses, and send replies automatically, turn on 'QuickDial USSD Engine' in Accessibility Settings.")
+                .setMessage("To cover USSD popups, read responses, and send replies automatically, turn on 'QuickDial USSD Engine' in Accessibility Settings.")
                 .setPositiveButton("Open Settings") { _, _ ->
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 }
                 .setNegativeButton("Dial Anyway") { _, _ ->
-                    checkPermissionAndDial(profile)
+                    checkPermissionsAndRun(single = profile)
                 }
                 .show()
             return
         }
-        checkPermissionAndDial(profile)
+        checkPermissionsAndRun(single = profile)
     }
 
-    private fun checkPermissionAndDial(profile: DialerProfile) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE)
-            == PackageManager.PERMISSION_GRANTED
-        ) {
-            executeDial(profile)
+    private fun triggerCheckAll() {
+        val activeDialers = repository.getDialers().filter { it.includeInAutoAll && it.code.isNotBlank() }
+        if (activeDialers.isEmpty()) {
+            Toast.makeText(this, "No dialers enabled for Check All", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!isAccessibilityServiceEnabled()) {
+            AlertDialog.Builder(this)
+                .setTitle("Accessibility Required")
+                .setMessage("One-click Check All requires 'QuickDial USSD Engine' to be turned ON in Accessibility Settings.")
+                .setPositiveButton("Open Settings") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+        checkPermissionsAndRun(queue = activeDialers)
+    }
+
+    private fun checkPermissionsAndRun(
+        single: DialerProfile? = null,
+        queue: List<DialerProfile>? = null
+    ) {
+        val hasCall = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) ==
+                PackageManager.PERMISSION_GRANTED
+        val hasPhoneState = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED
+
+        val needsSim = (single != null && single.simSlot > 0) ||
+                (queue != null && queue.any { it.simSlot > 0 })
+
+        if (hasCall && (!needsSim || hasPhoneState)) {
+            if (single != null) executeSingleDial(single)
+            if (queue != null) executeQueueDial(queue)
         } else {
-            pendingDialProfile = profile
-            callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+            pendingSingleProfile = single
+            pendingQueueProfiles = queue
+            val toRequest = mutableListOf<String>()
+            if (!hasCall) toRequest.add(Manifest.permission.CALL_PHONE)
+            if (!hasPhoneState) toRequest.add(Manifest.permission.READ_PHONE_STATE)
+            permissionsLauncher.launch(toRequest.toTypedArray())
         }
     }
 
-    private fun executeDial(profile: DialerProfile) {
-        val rawCode = profile.code.trim()
-        if (rawCode.isEmpty()) {
+    private fun executeSingleDial(profile: DialerProfile) {
+        if (profile.code.trim().isEmpty()) {
             Toast.makeText(this, "Invalid USSD code", Toast.LENGTH_SHORT).show()
             return
         }
 
-        DialerSessionManager.startSession(profile)
-
-        // Put up the dark curtain BEFORE firing ACTION_CALL so system USSD loading never flashes
+        DialerSessionManager.startSingleSession(profile)
         if (repository.isHideDialingPopupEnabled()) {
-            UssdAccessibilityService.instance?.showCurtain(
+            UssdAccessibilityService.instance?.showHud(
                 dialerName = profile.name.ifBlank { "QuickDial" },
                 status = "Connecting to network..."
             )
         }
 
-        val encoded = Uri.encode(rawCode)
-        val callIntent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$encoded"))
+        mainHandler.postDelayed({
+            val ok = UssdDialHelper.launchDial(this, profile, fromService = false)
+            if (!ok) {
+                UssdAccessibilityService.instance?.removeCurtain()
+                DialerSessionManager.clearAll()
+                Toast.makeText(this, "Could not launch dialer", Toast.LENGTH_SHORT).show()
+            }
+        }, 80L)
+    }
+
+    private fun executeQueueDial(profiles: List<DialerProfile>) {
+        val first = DialerSessionManager.startQueue(profiles) ?: return
+        if (repository.isHideDialingPopupEnabled()) {
+            UssdAccessibilityService.instance?.showHud(
+                dialerName = first.name.ifBlank { "QuickDial" },
+                status = "Starting auto-check (${profiles.size} dialers)..."
+            )
+        }
 
         mainHandler.postDelayed({
-            try {
-                startActivity(callIntent)
-            } catch (e: Exception) {
+            val ok = UssdDialHelper.launchDial(this, first, fromService = false)
+            if (!ok) {
                 UssdAccessibilityService.instance?.removeCurtain()
-                DialerSessionManager.clearSession()
-                Toast.makeText(this, "Could not launch dialer: ${e.message}", Toast.LENGTH_SHORT).show()
+                DialerSessionManager.clearAll()
+                Toast.makeText(this, "Could not start Check All", Toast.LENGTH_SHORT).show()
             }
         }, 90L)
     }
@@ -212,8 +284,7 @@ class MainActivity : AppCompatActivity() {
         val splitter = TextUtils.SimpleStringSplitter(':')
         splitter.setString(enabledServices)
         while (splitter.hasNext()) {
-            val component = splitter.next()
-            if (component.equals(expected, ignoreCase = true)) return true
+            if (splitter.next().equals(expected, ignoreCase = true)) return true
         }
         return false
     }

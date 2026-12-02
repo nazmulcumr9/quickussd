@@ -30,6 +30,8 @@ data class DialerProfile(
     var code: String = "",
     var type: DialerType = DialerType.DIRECT,
     var steps: MutableList<ReplyStep> = mutableListOf(),
+    var simSlot: Int = 0, // 0 = Default, 1 = SIM 1, 2 = SIM 2
+    var includeInAutoAll: Boolean = true,
     var useExtractor: Boolean = false,
     var anchorWord: String = "",
     var extractDirection: ExtractDirection = ExtractDirection.AFTER,

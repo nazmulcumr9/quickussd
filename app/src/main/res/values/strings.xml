@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">QuickDial USSD</string>
     <string name="accessibility_service_label">QuickDial USSD Engine</string>
-    <string name="accessibility_service_description">Reads USSD popups, hides system loading popups behind a curtain, sends configured replies/PINs, and saves extracted results to QuickDial USSD.</string>
+    <string name="accessibility_service_description">Reads USSD popups, covers system dialogs with a floating live HUD, sends configured replies/PINs, and saves extracted balances to QuickDial USSD.</string>
 </resources>

@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_dark"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="0.8" />
+
+    <ImageView
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:contentDescription="Lock"
+        android:src="@drawable/ic_lock" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="Enter App PIN"
+        android:textColor="@color/text_primary"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvPinSubtitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Unlock to view your balances"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/tvPinDots"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:letterSpacing="0.35"
+        android:text="○ ○ ○ ○"
+        android:textColor="@color/accent_emerald"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvPinError"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:minHeight="20dp"
+        android:text=""
+        android:textColor="@color/accent_rose"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <!-- Numeric Keypad Grid -->
+    <GridLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:columnCount="3"
+        android:useDefaultMargins="true">
+
+        <Button
+            android:id="@+id/key1"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="1"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/key2"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="2"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/key3"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="3"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/key4"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="4"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/key5"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="5"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/key6"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="6"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/key7"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="7"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/key8"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="8"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/key9"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="9"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/keyBio"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="FP"
+            android:textColor="@color/accent_emerald"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/key0"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="0"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/keyBack"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:background="@drawable/bg_pin_key"
+            android:text="⌫"
+            android:textColor="@color/accent_rose"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+    </GridLayout>
+
+    <Space
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+</LinearLayout>

@@ -21,6 +21,7 @@ import com.quickdial.ussd.R
 import com.quickdial.ussd.data.DialerRepository
 import com.quickdial.ussd.model.DialerType
 import com.quickdial.ussd.model.StepMode
+import com.quickdial.ussd.util.UssdDialHelper
 import com.quickdial.ussd.util.WordExtractor
 
 class UssdAccessibilityService : AccessibilityService() {
@@ -31,11 +32,21 @@ class UssdAccessibilityService : AccessibilityService() {
     private var curtainView: View? = null
     private var manualPopupView: View? = null
 
-    private val timeoutRunnable = Runnable {
-        if (DialerSessionManager.isSessionActive()) {
+    private val stepTimeoutRunnable = Runnable {
+        if (!DialerSessionManager.isSessionActive() || DialerSessionManager.isWaitingForManualInput) {
+            return@Runnable
+        }
+        clickDismissButton(findUssdRootNode())
+        if (DialerSessionManager.hasMoreInQueue()) {
+            updateHud(
+                title = DialerSessionManager.activeProfile?.name ?: "QuickDial",
+                status = "Timed out — moving to next..."
+            )
+            scheduleNextInQueue(1000L)
+        } else {
             removeCurtain()
             removeManualPopup()
-            DialerSessionManager.clearSession()
+            DialerSessionManager.clearAll()
         }
     }
 
@@ -65,30 +76,33 @@ class UssdAccessibilityService : AccessibilityService() {
         removeManualPopup()
     }
 
-    /**
-     * Called directly by MainActivity BEFORE launching ACTION_CALL so the
-     * system USSD loading popup is covered from frame 1.
-     */
-    fun showCurtain(dialerName: String, status: String = "Dialing in background...") {
+    fun showHud(dialerName: String, status: String = "Connecting to network...") {
         if (!::repository.isInitialized) repository = DialerRepository(this)
         if (!repository.isHideDialingPopupEnabled()) return
         if (DialerSessionManager.userDismissedCurtainManually) return
 
         handler.post {
-            handler.removeCallbacks(timeoutRunnable)
-            handler.postDelayed(timeoutRunnable, 35_000L)
+            resetWatchdog()
 
             if (curtainView != null) {
-                curtainView?.findViewById<TextView>(R.id.tvCurtainTitle)?.text = dialerName
-                curtainView?.findViewById<TextView>(R.id.tvCurtainStatus)?.text = status
+                refreshHudContent(dialerName, status)
                 return@post
             }
 
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             val view = LayoutInflater.from(this).inflate(R.layout.overlay_loading_curtain, null)
 
-            view.findViewById<TextView>(R.id.tvCurtainTitle).text = dialerName
-            view.findViewById<TextView>(R.id.tvCurtainStatus).text = status
+            view.findViewById<Button>(R.id.btnCurtainSkip).setOnClickListener {
+                handler.removeCallbacks(stepTimeoutRunnable)
+                clickDismissButton(findUssdRootNode())
+                if (DialerSessionManager.hasMoreInQueue()) {
+                    updateHud(dialerName, "Skipping to next...")
+                    scheduleNextInQueue(900L)
+                } else {
+                    removeCurtain()
+                    DialerSessionManager.clearAll()
+                }
+            }
 
             view.findViewById<Button>(R.id.btnCurtainShow).setOnClickListener {
                 DialerSessionManager.userDismissedCurtainManually = true
@@ -96,34 +110,39 @@ class UssdAccessibilityService : AccessibilityService() {
             }
 
             view.findViewById<Button>(R.id.btnCurtainCancel).setOnClickListener {
+                handler.removeCallbacksAndMessages(null)
                 removeCurtain()
                 removeManualPopup()
                 clickDismissButton(findUssdRootNode())
-                DialerSessionManager.clearSession()
+                DialerSessionManager.clearAll()
             }
 
-            // TYPE_ACCESSIBILITY_OVERLAY sits ABOVE system USSD dialogs cleanly.
-            // FLAG_NOT_FOCUSABLE keeps the USSD dialog underneath active for text injection.
+            // Compact floating center HUD card: covers the system USSD dialog box
+            // while keeping the balance list visible above and below it.
             val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
 
             val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 flags,
                 PixelFormat.TRANSLUCENT
-            )
+            ).apply {
+                gravity = Gravity.CENTER
+            }
 
             try {
                 wm.addView(view, params)
                 curtainView = view
+                refreshHudContent(dialerName, status)
             } catch (_: Exception) {
                 if (Settings.canDrawOverlays(this)) {
                     params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                     try {
                         wm.addView(view, params)
                         curtainView = view
+                        refreshHudContent(dialerName, status)
                     } catch (_: Exception) {
                     }
                 }
@@ -131,15 +150,44 @@ class UssdAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun updateCurtainStatus(status: String) {
+    private fun refreshHudContent(title: String, status: String) {
+        val view = curtainView ?: return
+        view.findViewById<TextView>(R.id.tvCurtainTitle).text = title
+        view.findViewById<TextView>(R.id.tvCurtainStatus).text = status
+
+        val badge = view.findViewById<TextView>(R.id.tvHudBadge)
+        val counter = view.findViewById<TextView>(R.id.tvHudCounter)
+        val btnSkip = view.findViewById<Button>(R.id.btnCurtainSkip)
+        val tvLast = view.findViewById<TextView>(R.id.tvHudLastResult)
+
+        if (DialerSessionManager.isQueueMode) {
+            badge.text = "AUTO ALL"
+            counter.text = "${DialerSessionManager.queueCurrentNumber} / ${DialerSessionManager.queueTotal}"
+            btnSkip.visibility = if (DialerSessionManager.hasMoreInQueue()) View.VISIBLE else View.GONE
+        } else {
+            badge.text = "LIVE CHECK"
+            counter.text = "1 / 1"
+            btnSkip.visibility = View.GONE
+        }
+
+        val summary = DialerSessionManager.lastGrabbedSummary
+        if (summary.isNotBlank()) {
+            tvLast.visibility = View.VISIBLE
+            tvLast.text = summary
+        } else {
+            tvLast.visibility = View.GONE
+        }
+    }
+
+    fun updateHud(title: String, status: String) {
         handler.post {
-            curtainView?.findViewById<TextView>(R.id.tvCurtainStatus)?.text = status
+            refreshHudContent(title, status)
         }
     }
 
     fun removeCurtain() {
         handler.post {
-            handler.removeCallbacks(timeoutRunnable)
+            handler.removeCallbacks(stepTimeoutRunnable)
             val view = curtainView ?: return@post
             try {
                 val wm = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -148,6 +196,12 @@ class UssdAccessibilityService : AccessibilityService() {
             }
             curtainView = null
         }
+    }
+
+    private fun resetWatchdog() {
+        handler.removeCallbacks(stepTimeoutRunnable)
+        val timeout = if (DialerSessionManager.isQueueMode) 22_000L else 35_000L
+        handler.postDelayed(stepTimeoutRunnable, timeout)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -162,8 +216,9 @@ class UssdAccessibilityService : AccessibilityService() {
         if (dialogText.isBlank()) return
 
         val lower = dialogText.lowercase()
+        val profile = DialerSessionManager.activeProfile ?: return
 
-        // If Dual-SIM asks which SIM to use, temporarily drop curtain so user can pick SIM
+        // If Dual-SIM asks which SIM to use, drop HUD temporarily so user can tap SIM
         if ((lower.contains("choose sim") || lower.contains("select sim") ||
                     (lower.contains("sim 1") && lower.contains("sim 2"))) &&
             findFirstEditText(ussdRoot) == null
@@ -172,24 +227,22 @@ class UssdAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Ignore transient "USSD code running..." progress spinner
+        // Ignore transient "USSD code running..." spinner
         if (lower.contains("ussd code running") ||
             (lower.contains("running") && dialogText.length < 35 && findFirstEditText(ussdRoot) == null)
         ) {
-            val profile = DialerSessionManager.activeProfile
-            if (profile != null && curtainView == null && repository.isHideDialingPopupEnabled() &&
+            if (curtainView == null && repository.isHideDialingPopupEnabled() &&
                 !DialerSessionManager.userDismissedCurtainManually
             ) {
-                showCurtain(profile.name, "Waiting for carrier response...")
+                showHud(profile.name, "Waiting for carrier response...")
             }
             return
         }
 
         if (dialogText == DialerSessionManager.lastHandledText) return
 
-        val profile = DialerSessionManager.activeProfile ?: return
+        resetWatchdog()
         val editTextNode = findFirstEditText(ussdRoot)
-
         val hasMoreSteps = profile.type == DialerType.MULTI_STEP &&
                 DialerSessionManager.currentStepIndex < profile.steps.size
 
@@ -202,7 +255,7 @@ class UssdAccessibilityService : AccessibilityService() {
 
             when (step.mode) {
                 StepMode.AUTO_TEXT -> {
-                    updateCurtainStatus("Sending reply $stepNum of $totalSteps...")
+                    updateHud(profile.name, "Sending reply $stepNum of $totalSteps...")
                     handler.postDelayed({
                         sendReplyToCurrentDialog(step.value)
                     }, delay)
@@ -212,43 +265,82 @@ class UssdAccessibilityService : AccessibilityService() {
                     if (savedPin.isBlank()) {
                         showManualReplyPopup(dialogText, "No saved PIN found. Enter manually:")
                     } else {
-                        updateCurtainStatus("Sending saved PIN (step $stepNum/$totalSteps)...")
+                        updateHud(profile.name, "Sending saved PIN (step $stepNum/$totalSteps)...")
                         handler.postDelayed({
                             sendReplyToCurrentDialog(savedPin)
                         }, delay)
                     }
                 }
                 StepMode.MANUAL_POPUP -> {
-                    showManualReplyPopup(dialogText, "Enter PIN or Reply (Step $stepNum):")
+                    showManualReplyPopup(dialogText, "Enter PIN / Reply (${profile.name} • Step $stepNum):")
                 }
             }
         } else {
             // Final USSD message received
             DialerSessionManager.lastHandledText = dialogText
+            handler.removeCallbacks(stepTimeoutRunnable)
+
             val extracted = WordExtractor.extract(dialogText, profile)
             repository.updateLastResult(profile.id, extracted)
-            updateCurtainStatus("Saved! Closing...")
+            DialerSessionManager.lastGrabbedSummary = "✓ ${profile.name}: $extracted"
 
+            // Immediately refresh the balance list behind the floating HUD
             sendBroadcast(Intent(DialerSessionManager.ACTION_RESULT_UPDATED).setPackage(packageName))
-            DialerSessionManager.clearSession()
 
-            if (repository.isAutoDismissEnabled()) {
+            val hasNext = DialerSessionManager.hasMoreInQueue()
+            if (hasNext) {
+                val nextName = DialerSessionManager.peekNextName() ?: "Next dialer"
+                val gapMs = repository.getQueueGapMs()
+                updateHud(profile.name, "Saved! Next: $nextName...")
+                // Always dismiss previous USSD box before dialing next in queue
                 handler.postDelayed({
                     clickDismissButton(findUssdRootNode() ?: ussdRoot)
-                    handler.postDelayed({
-                        removeCurtain()
-                    }, 300L)
+                    scheduleNextInQueue(gapMs)
                 }, 250L)
             } else {
-                removeCurtain()
+                updateHud(profile.name, "Done! Balance updated.")
+                DialerSessionManager.clearAll()
+                if (repository.isAutoDismissEnabled()) {
+                    handler.postDelayed({
+                        clickDismissButton(findUssdRootNode() ?: ussdRoot)
+                        handler.postDelayed({
+                            removeCurtain()
+                        }, 350L)
+                    }, 250L)
+                } else {
+                    removeCurtain()
+                }
             }
         }
     }
 
-    /**
-     * Scans all interactive windows (excluding our own overlay) to locate the
-     * system USSD dialog even while our full-screen curtain covers it.
-     */
+    private fun scheduleNextInQueue(delayMs: Long) {
+        handler.postDelayed({
+            val nextProfile = DialerSessionManager.advanceQueue()
+            if (nextProfile == null) {
+                removeCurtain()
+                return@postDelayed
+            }
+            if (repository.isHideDialingPopupEnabled()) {
+                showHud(
+                    dialerName = nextProfile.name.ifBlank { "QuickDial" },
+                    status = "Dialing ${if (nextProfile.simSlot > 0) "SIM ${nextProfile.simSlot}" else "default SIM"}..."
+                )
+            }
+            resetWatchdog()
+            val ok = UssdDialHelper.launchDial(this, nextProfile, fromService = true)
+            if (!ok) {
+                Toast.makeText(this, "Failed to dial ${nextProfile.name}", Toast.LENGTH_SHORT).show()
+                if (DialerSessionManager.hasMoreInQueue()) {
+                    scheduleNextInQueue(800L)
+                } else {
+                    removeCurtain()
+                    DialerSessionManager.clearAll()
+                }
+            }
+        }, delayMs)
+    }
+
     private fun findUssdRootNode(): AccessibilityNodeInfo? {
         try {
             val allWindows = windows
@@ -290,6 +382,7 @@ class UssdAccessibilityService : AccessibilityService() {
 
         DialerSessionManager.currentStepIndex += 1
         DialerSessionManager.sessionStartedAt = System.currentTimeMillis()
+        resetWatchdog()
 
         handler.postDelayed({
             clickSendButton(findUssdRootNode() ?: root)
@@ -297,6 +390,7 @@ class UssdAccessibilityService : AccessibilityService() {
     }
 
     private fun showManualReplyPopup(ussdMessage: String, title: String) {
+        handler.removeCallbacks(stepTimeoutRunnable)
         DialerSessionManager.isWaitingForManualInput = true
         removeCurtain()
         removeManualPopup()
@@ -321,18 +415,18 @@ class UssdAccessibilityService : AccessibilityService() {
                 if (typed.isNotEmpty()) {
                     val profile = DialerSessionManager.activeProfile
                     if (profile != null && repository.isHideDialingPopupEnabled()) {
-                        showCurtain(profile.name, "Sending your reply...")
+                        showHud(profile.name, "Sending your reply...")
                     }
                     handler.postDelayed({
                         sendReplyToCurrentDialog(typed)
-                    }, 250L)
+                    }, 220L)
                 }
             }
 
             btnCancel.setOnClickListener {
                 removeManualPopup()
                 clickDismissButton(findUssdRootNode())
-                DialerSessionManager.clearSession()
+                DialerSessionManager.clearAll()
             }
 
             val params = WindowManager.LayoutParams(
@@ -344,7 +438,7 @@ class UssdAccessibilityService : AccessibilityService() {
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 y = 140
-                dimAmount = 0.5f
+                dimAmount = 0.45f
             }
 
             try {

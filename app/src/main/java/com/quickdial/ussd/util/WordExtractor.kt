@@ -18,10 +18,6 @@ object WordExtractor {
         )
     }
 
-    /**
-     * Grabs [wordCount] consecutive words immediately AFTER or BEFORE [anchor].
-     * Supports single-word or multi-word anchors (e.g. "Tk" or "balance is").
-     */
     fun extractWords(
         rawText: String,
         anchor: String,
@@ -42,7 +38,6 @@ object WordExtractor {
 
         val normalizedAnchor = anchorTokens.map { normalize(it) }
 
-        // 1. Exact phrase/word match first (prevents "is" matching inside "this")
         var matchStart = -1
         var matchEnd = -1
         if (tokens.size >= anchorTokens.size) {
@@ -62,7 +57,6 @@ object WordExtractor {
             }
         }
 
-        // 2. Fallback: substring match for single-word anchor (e.g. "Tk" in "Tk.540")
         if (matchStart == -1 && anchorTokens.size == 1) {
             val target = normalizedAnchor[0]
             val idx = tokens.indexOfFirst { it.lowercase().contains(target) }

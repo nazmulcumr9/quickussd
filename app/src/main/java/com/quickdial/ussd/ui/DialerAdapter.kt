@@ -1,6 +1,7 @@
 package com.quickdial.ussd.ui
 
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
@@ -11,6 +12,7 @@ import com.quickdial.ussd.model.DialerType
 
 class DialerAdapter(
     private var items: List<DialerProfile>,
+    private var hideDialerCodes: Boolean = false,
     private val onCheckClick: (DialerProfile) -> Unit,
     private val onEditClick: (DialerProfile) -> Unit,
     private val onDeleteClick: (DialerProfile) -> Unit
@@ -32,7 +34,13 @@ class DialerAdapter(
 
         holder.binding.tvSerial.text = "${position + 1}"
         holder.binding.tvName.text = item.name.ifBlank { "Unnamed Dialer" }
-        holder.binding.tvCode.text = item.code
+
+        if (hideDialerCodes) {
+            holder.binding.tvCode.visibility = View.GONE
+        } else {
+            holder.binding.tvCode.visibility = View.VISIBLE
+            holder.binding.tvCode.text = item.code
+        }
 
         if (item.type == DialerType.MULTI_STEP) {
             holder.binding.tvTypeBadge.text = "REPLY (${item.steps.size})"
@@ -45,7 +53,7 @@ class DialerAdapter(
         }
 
         holder.binding.tvLastMessage.text =
-            item.lastMessage.ifBlank { "Tap Check to grab response" }
+            item.lastMessage.ifBlank { "Tap Check to dial & save response" }
         holder.binding.tvTimestamp.text = if (item.lastCheckedAt.isBlank()) {
             "Last check: never"
         } else {
@@ -59,8 +67,9 @@ class DialerAdapter(
 
     override fun getItemCount(): Int = items.size
 
-    fun updateList(newItems: List<DialerProfile>) {
+    fun updateList(newItems: List<DialerProfile>, hideCodes: Boolean) {
         items = newItems
+        hideDialerCodes = hideCodes
         notifyDataSetChanged()
     }
 }

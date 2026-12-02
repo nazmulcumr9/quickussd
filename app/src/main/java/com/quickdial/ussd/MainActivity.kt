@@ -1,7 +1,6 @@
 package com.quickdial.ussd
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -14,7 +13,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.telephony.TelephonyManager
 import android.text.TextUtils
 import android.view.View
 import android.widget.Toast
@@ -26,11 +24,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.quickdial.ussd.data.DialerRepository
 import com.quickdial.ussd.databinding.ActivityMainBinding
 import com.quickdial.ussd.model.DialerProfile
-import com.quickdial.ussd.model.DialerType
 import com.quickdial.ussd.service.DialerSessionManager
 import com.quickdial.ussd.service.UssdAccessibilityService
 import com.quickdial.ussd.ui.DialerAdapter
-import com.quickdial.ussd.util.WordExtractor
 
 class MainActivity : AppCompatActivity() {
 
@@ -44,9 +40,9 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            pendingDialProfile?.let { routeDialExecution(it) }
+            pendingDialProfile?.let { executeDial(it) }
         } else {
-            Toast.makeText(this, "Phone call permission is required", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Phone call permission is required to dial USSD", Toast.LENGTH_SHORT).show()
         }
         pendingDialProfile = null
     }
@@ -66,7 +62,8 @@ class MainActivity : AppCompatActivity() {
 
         adapter = DialerAdapter(
             items = emptyList(),
-            onCheckClick = { profile -> checkPermissionAndDial(profile) },
+            hideDialerCodes = repository.isHideDialerCodesEnabled(),
+            onCheckClick = { profile -> triggerDial(profile) },
             onEditClick = { profile ->
                 val intent = Intent(this, AddEditDialerActivity::class.java)
                 intent.putExtra(AddEditDialerActivity.EXTRA_DIALER_ID, profile.id)
@@ -114,7 +111,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshList() {
         val dialers = repository.getDialers()
-        adapter.updateList(dialers)
+        val hideCodes = repository.isHideDialerCodesEnabled()
+        adapter.updateList(dialers, hideCodes)
         val countText = if (dialers.size == 1) "1 Dialer" else "${dialers.size} Dialers"
         binding.tvDialerCount.text = countText
         binding.emptyState.visibility = if (dialers.isEmpty()) View.VISIBLE else View.GONE
@@ -124,124 +122,73 @@ class MainActivity : AppCompatActivity() {
     private fun updateServiceBadge() {
         val enabled = isAccessibilityServiceEnabled()
         if (enabled) {
-            binding.tvServiceStatus.text = "Multi-Step Engine ON"
+            binding.tvServiceStatus.text = "Engine ON"
             binding.tvServiceStatus.setBackgroundResource(R.drawable.bg_pill_emerald)
             binding.tvServiceStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_emerald))
         } else {
-            binding.tvServiceStatus.text = "Direct Ready • Multi-Step OFF"
-            binding.tvServiceStatus.setBackgroundResource(R.drawable.bg_pill_amber)
-            binding.tvServiceStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_amber))
+            binding.tvServiceStatus.text = "Engine OFF • Tap to Enable"
+            binding.tvServiceStatus.setBackgroundResource(R.drawable.bg_pill_rose)
+            binding.tvServiceStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_rose))
         }
+    }
+
+    private fun triggerDial(profile: DialerProfile) {
+        if (!isAccessibilityServiceEnabled()) {
+            AlertDialog.Builder(this)
+                .setTitle("Enable USSD Engine")
+                .setMessage("To hide the USSD loading screen, read responses, and send replies automatically, turn on 'QuickDial USSD Engine' in Accessibility Settings.")
+                .setPositiveButton("Open Settings") { _, _ ->
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                .setNegativeButton("Dial Anyway") { _, _ ->
+                    checkPermissionAndDial(profile)
+                }
+                .show()
+            return
+        }
+        checkPermissionAndDial(profile)
     }
 
     private fun checkPermissionAndDial(profile: DialerProfile) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE)
             == PackageManager.PERMISSION_GRANTED
         ) {
-            routeDialExecution(profile)
+            executeDial(profile)
         } else {
             pendingDialProfile = profile
             callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
         }
     }
 
-    private fun routeDialExecution(profile: DialerProfile) {
-        val code = profile.code.trim()
-        if (code.isEmpty()) {
+    private fun executeDial(profile: DialerProfile) {
+        val rawCode = profile.code.trim()
+        if (rawCode.isEmpty()) {
             Toast.makeText(this, "Invalid USSD code", Toast.LENGTH_SHORT).show()
             return
         }
 
-        val hidePopup = repository.isHideDialingPopupEnabled()
-
-        // DIRECT DIALER + HIDE POPUP ON -> 100% silent TelephonyManager.sendUssdRequest (No Accessibility needed!)
-        if (profile.type == DialerType.DIRECT && hidePopup) {
-            executeSilentDirectUssd(profile)
-            return
-        }
-
-        // Otherwise, use standard dial + Accessibility engine
-        if (profile.type == DialerType.MULTI_STEP && !isAccessibilityServiceEnabled()) {
-            AlertDialog.Builder(this)
-                .setTitle("Enable Multi-Step Engine")
-                .setMessage("Multi-step reply dialers need 'QuickDial USSD Engine' turned ON in Accessibility Settings.")
-                .setPositiveButton("Open Settings") { _, _ ->
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
-                .setNegativeButton("Dial Anyway") { _, _ ->
-                    launchStandardIntentDial(profile, showCurtain = false)
-                }
-                .show()
-            return
-        }
-
-        launchStandardIntentDial(profile, showCurtain = hidePopup && isAccessibilityServiceEnabled())
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun executeSilentDirectUssd(profile: DialerProfile) {
-        val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-        if (tm == null) {
-            launchStandardIntentDial(profile, showCurtain = false)
-            return
-        }
-
-        Toast.makeText(this, "Checking ${profile.name} silently...", Toast.LENGTH_SHORT).show()
-
-        tm.sendUssdRequest(
-            profile.code.trim(),
-            object : TelephonyManager.UssdResponseCallback() {
-                override fun onReceiveUssdResponse(
-                    telephonyManager: TelephonyManager,
-                    request: String,
-                    response: CharSequence
-                ) {
-                    val extracted = WordExtractor.extract(response.toString(), profile)
-                    repository.updateLastResult(profile.id, extracted)
-                    refreshList()
-                    Toast.makeText(
-                        this@MainActivity,
-                        "${profile.name}: $extracted",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-
-                override fun onReceiveUssdResponseFailed(
-                    telephonyManager: TelephonyManager,
-                    request: String,
-                    failureCode: Int
-                ) {
-                    // Fallback to standard intent dial if carrier rejects silent request
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Silent USSD blocked by carrier (code $failureCode), opening dialer...",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    launchStandardIntentDial(profile, showCurtain = false)
-                }
-            },
-            mainHandler
-        )
-    }
-
-    private fun launchStandardIntentDial(profile: DialerProfile, showCurtain: Boolean) {
         DialerSessionManager.startSession(profile)
-        if (showCurtain) {
-            val curtainIntent = Intent(DialerSessionManager.ACTION_SHOW_CURTAIN)
-                .setPackage(packageName)
-                .putExtra("label", "Running ${profile.name}...")
-            sendBroadcast(curtainIntent)
+
+        // Put up the dark curtain BEFORE firing ACTION_CALL so system USSD loading never flashes
+        if (repository.isHideDialingPopupEnabled()) {
+            UssdAccessibilityService.instance?.showCurtain(
+                dialerName = profile.name.ifBlank { "QuickDial" },
+                status = "Connecting to network..."
+            )
         }
 
-        val encoded = Uri.encode(profile.code.trim())
+        val encoded = Uri.encode(rawCode)
         val callIntent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$encoded"))
-        try {
-            startActivity(callIntent)
-        } catch (e: Exception) {
-            DialerSessionManager.clearSession()
-            sendBroadcast(Intent(DialerSessionManager.ACTION_HIDE_CURTAIN).setPackage(packageName))
-            Toast.makeText(this, "Could not launch dialer: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
+
+        mainHandler.postDelayed({
+            try {
+                startActivity(callIntent)
+            } catch (e: Exception) {
+                UssdAccessibilityService.instance?.removeCurtain()
+                DialerSessionManager.clearSession()
+                Toast.makeText(this, "Could not launch dialer: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }, 90L)
     }
 
     private fun confirmDelete(profile: DialerProfile) {
@@ -265,7 +212,8 @@ class MainActivity : AppCompatActivity() {
         val splitter = TextUtils.SimpleStringSplitter(':')
         splitter.setString(enabledServices)
         while (splitter.hasNext()) {
-            if (splitter.next().equals(expected, ignoreCase = true)) return true
+            val component = splitter.next()
+            if (component.equals(expected, ignoreCase = true)) return true
         }
         return false
     }

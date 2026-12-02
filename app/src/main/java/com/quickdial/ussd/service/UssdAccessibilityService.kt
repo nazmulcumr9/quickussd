@@ -1,12 +1,8 @@
 package com.quickdial.ussd.service
 
 import android.accessibilityservice.AccessibilityService
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.PixelFormat
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -31,35 +27,126 @@ class UssdAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var repository: DialerRepository
-    private var manualOverlayView: View? = null
-    private var curtainOverlayView: View? = null
 
-    private val curtainReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                DialerSessionManager.ACTION_SHOW_CURTAIN -> {
-                    val label = intent.getStringExtra("label") ?: "Running USSD Silently..."
-                    showCurtainShield(label)
-                }
-                DialerSessionManager.ACTION_HIDE_CURTAIN -> {
-                    removeCurtainShield()
-                }
-            }
+    private var curtainView: View? = null
+    private var manualPopupView: View? = null
+
+    private val timeoutRunnable = Runnable {
+        if (DialerSessionManager.isSessionActive()) {
+            removeCurtain()
+            removeManualPopup()
+            DialerSessionManager.clearSession()
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         repository = DialerRepository(this)
-        val filter = IntentFilter().apply {
-            addAction(DialerSessionManager.ACTION_SHOW_CURTAIN)
-            addAction(DialerSessionManager.ACTION_HIDE_CURTAIN)
+        instance = this
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        if (instance === this) instance = null
+        removeCurtain()
+        removeManualPopup()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (instance === this) instance = null
+        handler.removeCallbacksAndMessages(null)
+        removeCurtain()
+        removeManualPopup()
+    }
+
+    override fun onInterrupt() {
+        removeCurtain()
+        removeManualPopup()
+    }
+
+    /**
+     * Called directly by MainActivity BEFORE launching ACTION_CALL so the
+     * system USSD loading popup is covered from frame 1.
+     */
+    fun showCurtain(dialerName: String, status: String = "Dialing in background...") {
+        if (!::repository.isInitialized) repository = DialerRepository(this)
+        if (!repository.isHideDialingPopupEnabled()) return
+        if (DialerSessionManager.userDismissedCurtainManually) return
+
+        handler.post {
+            handler.removeCallbacks(timeoutRunnable)
+            handler.postDelayed(timeoutRunnable, 35_000L)
+
+            if (curtainView != null) {
+                curtainView?.findViewById<TextView>(R.id.tvCurtainTitle)?.text = dialerName
+                curtainView?.findViewById<TextView>(R.id.tvCurtainStatus)?.text = status
+                return@post
+            }
+
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val view = LayoutInflater.from(this).inflate(R.layout.overlay_loading_curtain, null)
+
+            view.findViewById<TextView>(R.id.tvCurtainTitle).text = dialerName
+            view.findViewById<TextView>(R.id.tvCurtainStatus).text = status
+
+            view.findViewById<Button>(R.id.btnCurtainShow).setOnClickListener {
+                DialerSessionManager.userDismissedCurtainManually = true
+                removeCurtain()
+            }
+
+            view.findViewById<Button>(R.id.btnCurtainCancel).setOnClickListener {
+                removeCurtain()
+                removeManualPopup()
+                clickDismissButton(findUssdRootNode())
+                DialerSessionManager.clearSession()
+            }
+
+            // TYPE_ACCESSIBILITY_OVERLAY sits ABOVE system USSD dialogs cleanly.
+            // FLAG_NOT_FOCUSABLE keeps the USSD dialog underneath active for text injection.
+            val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                flags,
+                PixelFormat.TRANSLUCENT
+            )
+
+            try {
+                wm.addView(view, params)
+                curtainView = view
+            } catch (_: Exception) {
+                if (Settings.canDrawOverlays(this)) {
+                    params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    try {
+                        wm.addView(view, params)
+                        curtainView = view
+                    } catch (_: Exception) {
+                    }
+                }
+            }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(curtainReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(curtainReceiver, filter)
+    }
+
+    fun updateCurtainStatus(status: String) {
+        handler.post {
+            curtainView?.findViewById<TextView>(R.id.tvCurtainStatus)?.text = status
+        }
+    }
+
+    fun removeCurtain() {
+        handler.post {
+            handler.removeCallbacks(timeoutRunnable)
+            val view = curtainView ?: return@post
+            try {
+                val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+                wm.removeView(view)
+            } catch (_: Exception) {
+            }
+            curtainView = null
         }
     }
 
@@ -67,41 +154,55 @@ class UssdAccessibilityService : AccessibilityService() {
         if (event == null || !DialerSessionManager.isSessionActive()) return
         if (DialerSessionManager.isWaitingForManualInput) return
 
-        val pkg = event.packageName?.toString() ?: return
-        val isPhoneDialog = pkg.contains("phone") ||
-                pkg.contains("telecom") ||
-                pkg.contains("dialer") ||
-                event.className?.toString()?.contains("AlertDialog") == true
+        val pkg = event.packageName?.toString() ?: ""
+        if (pkg == packageName) return
 
-        if (!isPhoneDialog) return
-
-        val root = rootInActiveWindow ?: return
-        val dialogText = extractDialogText(root)
+        val ussdRoot = findUssdRootNode() ?: return
+        val dialogText = extractDialogText(ussdRoot)
         if (dialogText.isBlank()) return
 
         val lower = dialogText.lowercase()
-        if (lower.contains("ussd code running") || (lower.contains("running") && dialogText.length < 30)) {
+
+        // If Dual-SIM asks which SIM to use, temporarily drop curtain so user can pick SIM
+        if ((lower.contains("choose sim") || lower.contains("select sim") ||
+                    (lower.contains("sim 1") && lower.contains("sim 2"))) &&
+            findFirstEditText(ussdRoot) == null
+        ) {
+            removeCurtain()
+            return
+        }
+
+        // Ignore transient "USSD code running..." progress spinner
+        if (lower.contains("ussd code running") ||
+            (lower.contains("running") && dialogText.length < 35 && findFirstEditText(ussdRoot) == null)
+        ) {
+            val profile = DialerSessionManager.activeProfile
+            if (profile != null && curtainView == null && repository.isHideDialingPopupEnabled() &&
+                !DialerSessionManager.userDismissedCurtainManually
+            ) {
+                showCurtain(profile.name, "Waiting for carrier response...")
+            }
             return
         }
 
         if (dialogText == DialerSessionManager.lastHandledText) return
 
         val profile = DialerSessionManager.activeProfile ?: return
-        val editTextNode = findFirstEditText(root)
+        val editTextNode = findFirstEditText(ussdRoot)
 
         val hasMoreSteps = profile.type == DialerType.MULTI_STEP &&
                 DialerSessionManager.currentStepIndex < profile.steps.size
 
         if (editTextNode != null && hasMoreSteps) {
             DialerSessionManager.lastHandledText = dialogText
-            val stepIndex = DialerSessionManager.currentStepIndex
-            val step = profile.steps[stepIndex]
+            val stepNum = DialerSessionManager.currentStepIndex + 1
+            val totalSteps = profile.steps.size
+            val step = profile.steps[DialerSessionManager.currentStepIndex]
             val delay = repository.getStepDelayMs()
-
-            updateCurtainStep("Sending reply #${stepIndex + 1} of ${profile.steps.size}...")
 
             when (step.mode) {
                 StepMode.AUTO_TEXT -> {
+                    updateCurtainStatus("Sending reply $stepNum of $totalSteps...")
                     handler.postDelayed({
                         sendReplyToCurrentDialog(step.value)
                     }, delay)
@@ -109,39 +210,77 @@ class UssdAccessibilityService : AccessibilityService() {
                 StepMode.AUTO_SAVED_PIN -> {
                     val savedPin = repository.getSavedPin()
                     if (savedPin.isBlank()) {
-                        removeCurtainShield()
                         showManualReplyPopup(dialogText, "No saved PIN found. Enter manually:")
                     } else {
+                        updateCurtainStatus("Sending saved PIN (step $stepNum/$totalSteps)...")
                         handler.postDelayed({
                             sendReplyToCurrentDialog(savedPin)
                         }, delay)
                     }
                 }
                 StepMode.MANUAL_POPUP -> {
-                    removeCurtainShield()
-                    showManualReplyPopup(dialogText, "Enter PIN or Reply:")
+                    showManualReplyPopup(dialogText, "Enter PIN or Reply (Step $stepNum):")
                 }
             }
         } else {
-            // Final message received
+            // Final USSD message received
             DialerSessionManager.lastHandledText = dialogText
             val extracted = WordExtractor.extract(dialogText, profile)
             repository.updateLastResult(profile.id, extracted)
+            updateCurtainStatus("Saved! Closing...")
 
             sendBroadcast(Intent(DialerSessionManager.ACTION_RESULT_UPDATED).setPackage(packageName))
             DialerSessionManager.clearSession()
-            removeCurtainShield()
 
-            if (repository.isAutoDismissEnabled() || repository.isHideDialingPopupEnabled()) {
+            if (repository.isAutoDismissEnabled()) {
                 handler.postDelayed({
-                    clickDismissButton(rootInActiveWindow)
-                }, 350L)
+                    clickDismissButton(findUssdRootNode() ?: ussdRoot)
+                    handler.postDelayed({
+                        removeCurtain()
+                    }, 300L)
+                }, 250L)
+            } else {
+                removeCurtain()
             }
         }
     }
 
+    /**
+     * Scans all interactive windows (excluding our own overlay) to locate the
+     * system USSD dialog even while our full-screen curtain covers it.
+     */
+    private fun findUssdRootNode(): AccessibilityNodeInfo? {
+        try {
+            val allWindows = windows
+            if (allWindows != null) {
+                for (win in allWindows) {
+                    val root = win.root ?: continue
+                    val pkg = root.packageName?.toString() ?: ""
+                    if (pkg == packageName) continue
+                    val isPhone = pkg.contains("phone") ||
+                            pkg.contains("telecom") ||
+                            pkg.contains("dialer") ||
+                            pkg == "android"
+                    if (isPhone && extractDialogText(root).isNotBlank()) {
+                        return root
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        val active = rootInActiveWindow ?: return null
+        val pkg = active.packageName?.toString() ?: ""
+        if (pkg == packageName) return null
+        return if (pkg.contains("phone") || pkg.contains("telecom") || pkg.contains("dialer") || pkg == "android") {
+            active
+        } else {
+            null
+        }
+    }
+
     private fun sendReplyToCurrentDialog(replyText: String) {
-        val root = rootInActiveWindow ?: return
+        val root = findUssdRootNode() ?: return
         val inputNode = findFirstEditText(root) ?: return
 
         val args = Bundle().apply {
@@ -153,131 +292,97 @@ class UssdAccessibilityService : AccessibilityService() {
         DialerSessionManager.sessionStartedAt = System.currentTimeMillis()
 
         handler.postDelayed({
-            clickSendButton(rootInActiveWindow ?: root)
-        }, 200L)
-    }
-
-    private fun showCurtainShield(titleText: String) {
-        if (!repository.isHideDialingPopupEnabled() || !Settings.canDrawOverlays(this)) return
-        removeCurtainShield()
-
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val view = LayoutInflater.from(this).inflate(R.layout.overlay_curtain_shield, null)
-        view.findViewById<TextView>(R.id.tvCurtainTitle).text = titleText
-        view.findViewById<Button>(R.id.btnCurtainCancel).setOnClickListener {
-            removeCurtainShield()
-            DialerSessionManager.clearSession()
-        }
-
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        )
-
-        curtainOverlayView = view
-        try {
-            wm.addView(view, params)
-            // Safety auto-remove after 30s
-            handler.postDelayed({
-                if (!DialerSessionManager.isSessionActive()) {
-                    removeCurtainShield()
-                }
-            }, 30_000L)
-        } catch (_: Exception) {
-            curtainOverlayView = null
-        }
-    }
-
-    private fun updateCurtainStep(text: String) {
-        curtainOverlayView?.findViewById<TextView>(R.id.tvCurtainStep)?.text = text
-    }
-
-    private fun removeCurtainShield() {
-        val view = curtainOverlayView ?: return
-        try {
-            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            wm.removeView(view)
-        } catch (_: Exception) {
-        }
-        curtainOverlayView = null
+            clickSendButton(findUssdRootNode() ?: root)
+        }, 180L)
     }
 
     private fun showManualReplyPopup(ussdMessage: String, title: String) {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(
-                this,
-                "Enable 'Popup Over Apps' in QuickDial Settings for manual PIN prompt.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
         DialerSessionManager.isWaitingForManualInput = true
-        removeManualOverlay()
+        removeCurtain()
+        removeManualPopup()
 
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val view = LayoutInflater.from(this).inflate(R.layout.overlay_manual_reply, null)
+        handler.post {
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val view = LayoutInflater.from(this).inflate(R.layout.overlay_manual_reply, null)
 
-        val tvTitle = view.findViewById<TextView>(R.id.tvPopupTitle)
-        val tvPrompt = view.findViewById<TextView>(R.id.tvPopupPrompt)
-        val etInput = view.findViewById<EditText>(R.id.etPopupInput)
-        val btnSend = view.findViewById<Button>(R.id.btnPopupSend)
-        val btnCancel = view.findViewById<Button>(R.id.btnPopupCancel)
+            val tvTitle = view.findViewById<TextView>(R.id.tvPopupTitle)
+            val tvPrompt = view.findViewById<TextView>(R.id.tvPopupPrompt)
+            val etInput = view.findViewById<EditText>(R.id.etPopupInput)
+            val btnSend = view.findViewById<Button>(R.id.btnPopupSend)
+            val btnCancel = view.findViewById<Button>(R.id.btnPopupCancel)
 
-        tvTitle.text = title
-        tvPrompt.text = ussdMessage
+            tvTitle.text = title
+            tvPrompt.text = ussdMessage
 
-        btnSend.setOnClickListener {
-            val typed = etInput.text.toString().trim()
-            removeManualOverlay()
-            DialerSessionManager.isWaitingForManualInput = false
-            if (typed.isNotEmpty()) {
-                if (repository.isHideDialingPopupEnabled()) {
-                    showCurtainShield("Finishing USSD...")
+            btnSend.setOnClickListener {
+                val typed = etInput.text.toString().trim()
+                removeManualPopup()
+                DialerSessionManager.isWaitingForManualInput = false
+                if (typed.isNotEmpty()) {
+                    val profile = DialerSessionManager.activeProfile
+                    if (profile != null && repository.isHideDialingPopupEnabled()) {
+                        showCurtain(profile.name, "Sending your reply...")
+                    }
+                    handler.postDelayed({
+                        sendReplyToCurrentDialog(typed)
+                    }, 250L)
                 }
-                handler.postDelayed({
-                    sendReplyToCurrentDialog(typed)
-                }, 250L)
             }
-        }
 
-        btnCancel.setOnClickListener {
-            removeManualOverlay()
-            DialerSessionManager.clearSession()
-        }
+            btnCancel.setOnClickListener {
+                removeManualPopup()
+                clickDismissButton(findUssdRootNode())
+                DialerSessionManager.clearSession()
+            }
 
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_DIM_BEHIND,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 140
-            dimAmount = 0.45f
-        }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = 140
+                dimAmount = 0.5f
+            }
 
-        manualOverlayView = view
-        try {
-            wm.addView(view, params)
-            etInput.requestFocus()
-        } catch (e: Exception) {
-            DialerSessionManager.isWaitingForManualInput = false
+            try {
+                wm.addView(view, params)
+                manualPopupView = view
+                etInput.requestFocus()
+            } catch (_: Exception) {
+                if (Settings.canDrawOverlays(this)) {
+                    params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    try {
+                        wm.addView(view, params)
+                        manualPopupView = view
+                        etInput.requestFocus()
+                    } catch (_: Exception) {
+                        DialerSessionManager.isWaitingForManualInput = false
+                    }
+                } else {
+                    Toast.makeText(
+                        this,
+                        "Enable 'Display Over Other Apps' in Settings for manual PIN prompt.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    DialerSessionManager.isWaitingForManualInput = false
+                }
+            }
         }
     }
 
-    private fun removeManualOverlay() {
-        val view = manualOverlayView ?: return
-        try {
-            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            wm.removeView(view)
-        } catch (_: Exception) {
+    private fun removeManualPopup() {
+        handler.post {
+            val view = manualPopupView ?: return@post
+            try {
+                val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+                wm.removeView(view)
+            } catch (_: Exception) {
+            }
+            manualPopupView = null
         }
-        manualOverlayView = null
     }
 
     private fun extractDialogText(root: AccessibilityNodeInfo): String {
@@ -344,18 +449,8 @@ class UssdAccessibilityService : AccessibilityService() {
         return null
     }
 
-    override fun onInterrupt() {
-        removeManualOverlay()
-        removeCurtainShield()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        try {
-            unregisterReceiver(curtainReceiver)
-        } catch (_: Exception) {
-        }
-        removeManualOverlay()
-        removeCurtainShield()
+    companion object {
+        @Volatile
+        var instance: UssdAccessibilityService? = null
     }
 }

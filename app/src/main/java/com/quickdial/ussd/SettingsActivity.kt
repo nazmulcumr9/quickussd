@@ -25,6 +25,7 @@ class SettingsActivity : AppCompatActivity() {
         repository = DialerRepository(this)
 
         binding.switchHideDialingPopup.isChecked = repository.isHideDialingPopupEnabled()
+        binding.switchHideDialerCodes.isChecked = repository.isHideDialerCodesEnabled()
         binding.switchAutoDismiss.isChecked = repository.isAutoDismissEnabled()
         binding.etSavedPin.setText(repository.getSavedPin())
         binding.etDelayMs.setText(repository.getStepDelayMs().toString())
@@ -47,8 +48,9 @@ class SettingsActivity : AppCompatActivity() {
 
         binding.btnSaveSettings.setOnClickListener {
             val pin = binding.etSavedPin.text.toString().trim()
-            val delay = binding.etDelayMs.text.toString().toLongOrNull() ?: 800L
+            val delay = binding.etDelayMs.text.toString().toLongOrNull() ?: 700L
             repository.setHideDialingPopupEnabled(binding.switchHideDialingPopup.isChecked)
+            repository.setHideDialerCodesEnabled(binding.switchHideDialerCodes.isChecked)
             repository.setAutoDismissEnabled(binding.switchAutoDismiss.isChecked)
             repository.savePin(pin)
             repository.saveStepDelayMs(delay)
@@ -62,9 +64,9 @@ class SettingsActivity : AppCompatActivity() {
         val accOn = isAccessibilityEnabled()
         val ovlOn = Settings.canDrawOverlays(this)
         binding.tvAccessibilityInfo.text =
-            "1. Multi-Step Accessibility Engine: ${if (accOn) "ACTIVE ✓" else "OFF"}"
+            "1. Accessibility Service: ${if (accOn) "ACTIVE ✓" else "OFF (Required)"}"
         binding.tvOverlayInfo.text =
-            "2. Popup Over Apps (Curtain & Manual PIN): ${if (ovlOn) "ALLOWED ✓" else "OFF"}"
+            "2. Display Over Other Apps: ${if (ovlOn) "ALLOWED ✓" else "OFF"}"
     }
 
     private fun isAccessibilityEnabled(): Boolean {

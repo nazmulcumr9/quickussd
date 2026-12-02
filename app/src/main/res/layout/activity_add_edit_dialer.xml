@@ -27,7 +27,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:hint="Dialer Name (e.g. Main Balance)"
+            android:hint="Dialer Name (e.g. bKash Balance)"
             app:boxStrokeColor="@color/accent_emerald">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -44,7 +44,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:hint="USSD Code (e.g. *566# or *247#)"
+            android:hint="USSD Code (e.g. *121# or *247#)"
             app:boxStrokeColor="@color/accent_emerald">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -78,7 +78,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:checked="true"
-                android:text="Direct (Silent)"
+                android:text="Direct Dialer"
                 android:textColor="@color/text_primary" />
 
             <RadioButton
@@ -148,7 +148,7 @@
                 android:id="@+id/switchExtractor"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Smart Word Grabber (Grab words around anchor)"
+                android:text="Smart Word Extractor (Grab N words)"
                 android:textColor="@color/text_primary"
                 android:textStyle="bold" />
 
@@ -164,7 +164,7 @@
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Anchor Word (e.g. Tk or Balance)">
+                    android:hint="Anchor Word (e.g. Tk or balance is)">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etAnchorWord"
@@ -203,7 +203,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:hint="How many words to show (1 = next 1 word, 2 = next 2 words...)">
+                    android:hint="How many words to show (e.g. 1, 2, 3)">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etWordCount"
@@ -220,7 +220,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:hint="Test Sample Message (e.g. Your balance is 250.50 Tk)">
+                    android:hint="Test Sample Message (Optional)">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etTestSample"

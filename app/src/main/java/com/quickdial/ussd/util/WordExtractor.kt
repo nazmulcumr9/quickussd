@@ -14,59 +14,83 @@ object WordExtractor {
             rawText = cleaned,
             anchor = profile.anchorWord.trim(),
             direction = profile.extractDirection,
-            count = profile.wordCount.coerceAtLeast(1)
+            wordCount = profile.wordCount.coerceAtLeast(1)
         )
     }
 
     /**
-     * Grabs up to [count] consecutive words immediately AFTER or BEFORE [anchor].
-     * Example: "Your balance is 250.50 Tk remaining", anchor="is", AFTER, count=2 -> "250.50 Tk"
+     * Grabs [wordCount] consecutive words immediately AFTER or BEFORE [anchor].
+     * Supports single-word or multi-word anchors (e.g. "Tk" or "balance is").
      */
     fun extractWords(
         rawText: String,
         anchor: String,
         direction: ExtractDirection,
-        count: Int
+        wordCount: Int
     ): String {
-        if (rawText.isBlank() || anchor.isBlank()) return rawText.trim()
+        val cleanedRaw = rawText.trim()
+        val cleanedAnchor = anchor.trim()
+        if (cleanedRaw.isBlank() || cleanedAnchor.isBlank()) return cleanedRaw
 
-        val tokens = rawText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-        if (tokens.isEmpty()) return rawText.trim()
+        val count = wordCount.coerceAtLeast(1)
+        val tokens = cleanedRaw.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val anchorTokens = cleanedAnchor.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (tokens.isEmpty() || anchorTokens.isEmpty()) return cleanedRaw
 
-        val anchorLower = anchor.lowercase()
-        val matchIdx = tokens.indexOfFirst { token ->
-            val stripped = token.lowercase().trim(',', '.', ':', ';', '!', '?', '(', ')')
-            stripped == anchorLower || token.lowercase().contains(anchorLower)
-        }
+        fun normalize(t: String): String =
+            t.lowercase().trim(',', '.', ':', ';', '!', '?', '(', ')', '"', '\'')
 
-        if (matchIdx == -1) {
-            return rawText.trim()
-        }
+        val normalizedAnchor = anchorTokens.map { normalize(it) }
 
-        val safeCount = count.coerceAtLeast(1)
-        val grabbed = when (direction) {
-            ExtractDirection.AFTER -> {
-                val start = matchIdx + 1
-                if (start >= tokens.size) emptyList()
-                else {
-                    val endExclusive = (start + safeCount).coerceAtMost(tokens.size)
-                    tokens.subList(start, endExclusive)
+        // 1. Exact phrase/word match first (prevents "is" matching inside "this")
+        var matchStart = -1
+        var matchEnd = -1
+        if (tokens.size >= anchorTokens.size) {
+            for (i in 0..(tokens.size - anchorTokens.size)) {
+                var allMatch = true
+                for (j in anchorTokens.indices) {
+                    if (normalize(tokens[i + j]) != normalizedAnchor[j]) {
+                        allMatch = false
+                        break
+                    }
                 }
+                if (allMatch) {
+                    matchStart = i
+                    matchEnd = i + anchorTokens.size - 1
+                    break
+                }
+            }
+        }
+
+        // 2. Fallback: substring match for single-word anchor (e.g. "Tk" in "Tk.540")
+        if (matchStart == -1 && anchorTokens.size == 1) {
+            val target = normalizedAnchor[0]
+            val idx = tokens.indexOfFirst { it.lowercase().contains(target) }
+            if (idx != -1) {
+                matchStart = idx
+                matchEnd = idx
+            }
+        }
+
+        if (matchStart == -1) return cleanedRaw
+
+        val resultTokens = when (direction) {
+            ExtractDirection.AFTER -> {
+                val start = matchEnd + 1
+                if (start >= tokens.size) emptyList()
+                else tokens.subList(start, minOf(tokens.size, start + count))
             }
             ExtractDirection.BEFORE -> {
-                val endExclusive = matchIdx
-                if (endExclusive <= 0) emptyList()
-                else {
-                    val start = (endExclusive - safeCount).coerceAtLeast(0)
-                    tokens.subList(start, endExclusive)
-                }
+                val end = matchStart
+                if (end <= 0) emptyList()
+                else tokens.subList(maxOf(0, end - count), end)
             }
         }
 
-        return if (grabbed.isNotEmpty()) {
-            grabbed.joinToString(" ")
+        return if (resultTokens.isNotEmpty()) {
+            resultTokens.joinToString(" ").trim(',', ';')
         } else {
-            rawText.trim()
+            cleanedRaw
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.quickdial.ussd.model
 
+import com.google.gson.annotations.SerializedName
 import java.util.UUID
 
 enum class DialerType {
@@ -32,6 +33,7 @@ data class DialerProfile(
     var useExtractor: Boolean = false,
     var anchorWord: String = "",
     var extractDirection: ExtractDirection = ExtractDirection.AFTER,
+    @SerializedName(value = "wordCount", alternate = ["wordIndex"])
     var wordCount: Int = 1,
     var lastMessage: String = "",
     var lastCheckedAt: String = ""

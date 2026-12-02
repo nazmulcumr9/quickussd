@@ -4,8 +4,6 @@ import com.quickdial.ussd.model.DialerProfile
 
 object DialerSessionManager {
     const val ACTION_RESULT_UPDATED = "com.quickdial.ussd.RESULT_UPDATED"
-    const val ACTION_SHOW_CURTAIN = "com.quickdial.ussd.SHOW_CURTAIN"
-    const val ACTION_HIDE_CURTAIN = "com.quickdial.ussd.HIDE_CURTAIN"
 
     @Volatile
     var activeProfile: DialerProfile? = null
@@ -22,10 +20,14 @@ object DialerSessionManager {
     @Volatile
     var lastHandledText: String = ""
 
+    @Volatile
+    var userDismissedCurtainManually: Boolean = false
+
     fun startSession(profile: DialerProfile) {
         activeProfile = profile
         currentStepIndex = 0
         isWaitingForManualInput = false
+        userDismissedCurtainManually = false
         sessionStartedAt = System.currentTimeMillis()
         lastHandledText = ""
     }
@@ -34,12 +36,13 @@ object DialerSessionManager {
         activeProfile = null
         currentStepIndex = 0
         isWaitingForManualInput = false
+        userDismissedCurtainManually = false
         lastHandledText = ""
     }
 
     fun isSessionActive(): Boolean {
         if (activeProfile == null) return false
-        if (System.currentTimeMillis() - sessionStartedAt > 45_000L) {
+        if (System.currentTimeMillis() - sessionStartedAt > 40_000L) {
             clearSession()
             return false
         }

@@ -61,7 +61,7 @@
                         android:background="@drawable/bg_pill_rose"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="3dp"
-                        android:text="Multi-Step Engine OFF"
+                        android:text="Engine OFF • Tap to Enable"
                         android:textColor="@color/accent_rose"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -101,8 +101,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:gravity="center"
-                android:text="Tap + Add Dialer below to create a silent
-Direct Dialer or Multi-Step Reply Dialer."
+                android:text="Tap the + button below to create a Direct
+or Multi-Step Reply dialer."
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
         </LinearLayout>

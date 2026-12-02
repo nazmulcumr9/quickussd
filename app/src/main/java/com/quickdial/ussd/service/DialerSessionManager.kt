@@ -4,6 +4,8 @@ import com.quickdial.ussd.model.DialerProfile
 
 object DialerSessionManager {
     const val ACTION_RESULT_UPDATED = "com.quickdial.ussd.RESULT_UPDATED"
+    const val ACTION_SHOW_CURTAIN = "com.quickdial.ussd.SHOW_CURTAIN"
+    const val ACTION_HIDE_CURTAIN = "com.quickdial.ussd.HIDE_CURTAIN"
 
     @Volatile
     var activeProfile: DialerProfile? = null
@@ -36,8 +38,7 @@ object DialerSessionManager {
     }
 
     fun isSessionActive(): Boolean {
-        val profile = activeProfile ?: return false
-        // Auto-expire session after 45 seconds to avoid hijacking unrelated USSD dialogs
+        if (activeProfile == null) return false
         if (System.currentTimeMillis() - sessionStartedAt > 45_000L) {
             clearSession()
             return false

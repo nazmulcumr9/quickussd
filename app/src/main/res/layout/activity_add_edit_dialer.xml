@@ -27,7 +27,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:hint="Dialer Name (e.g. bKash Balance)"
+            android:hint="Dialer Name (e.g. Main Balance)"
             app:boxStrokeColor="@color/accent_emerald">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -44,7 +44,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:hint="USSD Code (e.g. *121# or *247#)"
+            android:hint="USSD Code (e.g. *566# or *247#)"
             app:boxStrokeColor="@color/accent_emerald">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -78,7 +78,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:checked="true"
-                android:text="Direct Dialer"
+                android:text="Direct (Silent)"
                 android:textColor="@color/text_primary" />
 
             <RadioButton
@@ -148,7 +148,7 @@
                 android:id="@+id/switchExtractor"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Smart Word Extractor (Grab specific word)"
+                android:text="Smart Word Grabber (Grab words around anchor)"
                 android:textColor="@color/text_primary"
                 android:textStyle="bold" />
 
@@ -186,7 +186,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:checked="true"
-                        android:text="After word"
+                        android:text="After anchor"
                         android:textColor="@color/text_primary" />
 
                     <RadioButton
@@ -194,7 +194,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Before word"
+                        android:text="Before anchor"
                         android:textColor="@color/text_primary" />
                 </RadioGroup>
 
@@ -203,10 +203,10 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:hint="Word Position (1 = 1st word, 2 = 2nd word...)">
+                    android:hint="How many words to show (1 = next 1 word, 2 = next 2 words...)">
 
                     <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etWordIndex"
+                        android:id="@+id/etWordCount"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:inputType="number"
@@ -220,7 +220,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:hint="Test Sample Message (Optional)">
+                    android:hint="Test Sample Message (e.g. Your balance is 250.50 Tk)">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/etTestSample"

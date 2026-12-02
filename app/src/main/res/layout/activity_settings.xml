@@ -31,7 +31,7 @@
             app:backgroundTint="@color/accent_emerald"
             app:cornerRadius="12dp" />
 
-        <!-- Permissions & Services -->
+        <!-- Dialing Popup Visibility & Engine -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -43,44 +43,38 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Required Permissions"
-                android:textColor="@color/accent_sky"
+                android:text="Dialing Popup Screen Mode"
+                android:textColor="@color/accent_emerald"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/tvAccessibilityInfo"
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switchHideDialingPopup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="1. Accessibility Service: OFF"
+                android:checked="true"
+                android:text="Hide the dialing pop-up screen"
                 android:textColor="@color/text_primary"
-                android:textSize="13sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnOpenAccessibility"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="Enable Accessibility Service" />
+                android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/tvOverlayInfo"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="2. Popup Over Apps (for Manual PIN): OFF"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                android:layout_marginTop="2dp"
+                android:text="• Direct Dialers run 100% silently in the background with no system popup.
+• Multi-Step Reply Dialers cover the system USSD popup with a clean overlay shield while automating replies."
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnOpenOverlay"
-                style="@style/Widget.Material3.Button.TonalButton"
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switchAutoDismiss"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="Allow Popup Over Apps" />
+                android:layout_marginTop="10dp"
+                android:checked="true"
+                android:text="Auto-close final USSD popup after saving"
+                android:textColor="@color/text_primary" />
         </LinearLayout>
 
         <!-- Saved PIN & Delay -->
@@ -95,7 +89,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Automation &amp; Pre-Saved PIN"
+                android:text="Pre-Saved PIN &amp; Timing"
                 android:textColor="@color/accent_amber"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -132,15 +126,6 @@
                     android:textColor="@color/text_primary" />
             </com.google.android.material.textfield.TextInputLayout>
 
-            <com.google.android.material.switchmaterial.SwitchMaterial
-                android:id="@+id/switchAutoDismiss"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:checked="true"
-                android:text="Auto-close final USSD popup after saving"
-                android:textColor="@color/text_primary" />
-
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSaveSettings"
                 android:layout_width="match_parent"
@@ -151,6 +136,58 @@
                 android:textStyle="bold"
                 app:backgroundTint="@color/accent_emerald"
                 app:cornerRadius="12dp" />
+        </LinearLayout>
+
+        <!-- Permissions & Services -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_result_box"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Optional Services (For Multi-Step &amp; Curtain)"
+                android:textColor="@color/accent_sky"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvAccessibilityInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="1. Multi-Step Accessibility Engine: OFF"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOpenAccessibility"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Enable Accessibility Service" />
+
+            <TextView
+                android:id="@+id/tvOverlayInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="2. Popup Over Apps (Curtain &amp; Manual PIN): OFF"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnOpenOverlay"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Allow Popup Over Apps" />
         </LinearLayout>
 
     </LinearLayout>

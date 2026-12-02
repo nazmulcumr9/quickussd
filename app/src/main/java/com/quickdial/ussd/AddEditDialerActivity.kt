@@ -68,8 +68,8 @@ class AddEditDialerActivity : AppCompatActivity() {
             val sample = binding.etTestSample.text.toString()
             val anchor = binding.etAnchorWord.text.toString()
             val dir = if (binding.rbAfter.isChecked) ExtractDirection.AFTER else ExtractDirection.BEFORE
-            val pos = binding.etWordIndex.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
-            val result = WordExtractor.extractWord(sample, anchor, dir, pos)
+            val count = binding.etWordCount.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val result = WordExtractor.extractWords(sample, anchor, dir, count)
             binding.tvTestResult.text = "Result: $result"
         }
 
@@ -102,7 +102,7 @@ class AddEditDialerActivity : AppCompatActivity() {
         } else {
             binding.rbBefore.isChecked = true
         }
-        binding.etWordIndex.setText(profile.wordIndex.toString())
+        binding.etWordCount.setText(profile.wordCount.toString())
     }
 
     private fun addStepRow(step: ReplyStep) {
@@ -174,7 +174,7 @@ class AddEditDialerActivity : AppCompatActivity() {
         profile.anchorWord = binding.etAnchorWord.text.toString().trim()
         profile.extractDirection =
             if (binding.rbAfter.isChecked) ExtractDirection.AFTER else ExtractDirection.BEFORE
-        profile.wordIndex = binding.etWordIndex.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
+        profile.wordCount = binding.etWordCount.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
 
         repository.upsertDialer(profile)
         Toast.makeText(this, "Dialer Saved!", Toast.LENGTH_SHORT).show()

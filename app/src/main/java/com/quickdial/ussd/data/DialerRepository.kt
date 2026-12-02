@@ -92,6 +92,12 @@ class DialerRepository(context: Context) {
         prefs.edit().putLong(KEY_DELAY_MS, delay.coerceIn(200L, 5000L)).apply()
     }
 
+    fun isHideDialingPopupEnabled(): Boolean = prefs.getBoolean(KEY_HIDE_POPUP, true)
+
+    fun setHideDialingPopupEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HIDE_POPUP, enabled).apply()
+    }
+
     fun isAutoDismissEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_DISMISS, true)
 
     fun setAutoDismissEnabled(enabled: Boolean) {
@@ -102,6 +108,7 @@ class DialerRepository(context: Context) {
         private const val KEY_DIALERS = "dialers_json"
         private const val KEY_PIN = "master_pin"
         private const val KEY_DELAY_MS = "step_delay_ms"
+        private const val KEY_HIDE_POPUP = "hide_dialing_popup"
         private const val KEY_AUTO_DISMISS = "auto_dismiss"
     }
 }

@@ -1,16 +1,9 @@
-# QuickDial USSD (Android APK)
+# QuickDial USSD v2 (Android APK)
 
-Automated Direct & Multi-Step USSD Dialer with Smart Word Extraction, Encrypted Saved PIN, and Manual PIN Popup Overlay.
+Hybrid Silent Direct & Multi-Step USSD Dialer with Smart Word Count Extraction, Encrypted Saved PIN, Manual PIN Popup, and Dialing Popup Hider.
 
-## How to Build the APK on GitHub
-1. Create a new repository on GitHub.
-2. Upload/extract all files from this ZIP directly into the repository root (make sure `.github/workflows/build-apk.yml` is included).
-3. Go to the **Actions** tab in your GitHub repository.
-4. Click the **Build Android APK** workflow run -> wait ~2 minutes -> download **QuickDial-USSD-APK** from the **Artifacts** section.
-5. Unzip and install `app-debug.apk` on your Android phone.
-
-## First-Time Setup on Phone
-1. Open **QuickDial USSD** -> tap **Settings** (gear icon).
-2. Tap **Enable Accessibility Service** -> turn on **QuickDial USSD Engine**.
-3. Tap **Allow Popup Over Apps** (needed if you use Manual PIN/Reply Popup).
-4. Optionally save your encrypted PIN and adjust reply delay (default `800ms`).
+## What's New in v2
+- **Hide the Dialing Pop-up Screen (Settings):**
+  - **Direct Dialers:** Uses `TelephonyManager.sendUssdRequest()` to grab the balance 100% silently in the background (no system popup, no Accessibility needed).
+  - **Multi-Step Reply Dialers:** Displays a clean dark shield overlay over the system USSD dialog while automating replies/PINs, revealing only your custom PIN popup if manual input is configured.
+- **Word Count Grabber:** Grabs **N consecutive words** before or after your anchor word (e.g., anchor `is` + After + `2` words on `"Your balance is 250.50 Tk"` returns `"250.50 Tk"`).

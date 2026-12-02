@@ -32,7 +32,7 @@ data class DialerProfile(
     var useExtractor: Boolean = false,
     var anchorWord: String = "",
     var extractDirection: ExtractDirection = ExtractDirection.AFTER,
-    var wordIndex: Int = 1,
+    var wordCount: Int = 1,
     var lastMessage: String = "",
     var lastCheckedAt: String = ""
 )

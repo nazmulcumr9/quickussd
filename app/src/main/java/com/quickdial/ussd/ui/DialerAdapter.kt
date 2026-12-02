@@ -45,7 +45,7 @@ class DialerAdapter(
         }
 
         holder.binding.tvLastMessage.text =
-            item.lastMessage.ifBlank { "Tap Check to dial & save response" }
+            item.lastMessage.ifBlank { "Tap Check to grab response" }
         holder.binding.tvTimestamp.text = if (item.lastCheckedAt.isBlank()) {
             "Last check: never"
         } else {

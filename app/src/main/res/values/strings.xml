@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">QuickDial USSD</string>
+    <string name="accessibility_service_label">QuickDial USSD Engine</string>
+    <string name="accessibility_service_description">Reads USSD popups, sends your configured replies/PINs, and saves extracted results to QuickDial USSD.</string>
+</resources>
